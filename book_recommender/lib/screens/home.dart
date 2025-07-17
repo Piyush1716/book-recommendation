@@ -1,6 +1,8 @@
-
-import 'package:book_recommender/services/api_services.dart';
+import 'package:book_recommender/models/book_model.dart';
+import 'package:book_recommender/resueable/bookcaard.dart';
+import 'package:book_recommender/screens/recommend_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:book_recommender/services/api_services.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -10,101 +12,231 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  List<Book> books = [];
+  List<Book> books = []; // Initialized as an empty list
+  bool isLoading = true;
+  String errorMessage = '';
+
   @override
   void initState() {
     super.initState();
-    books = ApiServices().fetch();
+    fetchBooks();
+  }
+
+  Future<void> fetchBooks() async {
+    setState(() {
+      isLoading = true;
+      errorMessage = '';
+    });
+
+    try {
+      final result = await ApiServices().fetchPopularBooks();
+      setState(() {
+        books = result ?? [];
+        isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        errorMessage = e is ApiException
+            ? e.message
+            : 'An unexpected error occurred. Please try again.';
+        isLoading = false;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[300], 
-      body: Column(
+      backgroundColor: Colors.grey[300],
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildTopBar(),
+            _buildTitle(),
+            _buildContent(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopBar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.grey[850],
+        borderRadius: BorderRadius.circular(8),
+      ),
+      margin: const EdgeInsets.all(12),
+      child: Row(
         children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 8.0, right: 8.0, top: 8.0),
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                color: Colors.grey[850],
-              ),
-              // height: 50,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      "My Book Recommender",
-                      style: TextStyle(color: Colors.white, fontSize: 15),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Text(
-                        "Home    ",
-                        style: TextStyle(color: Colors.white, fontSize: 15),
-                      ),
-                      Text(
-                        "Recommend",
-                        style: TextStyle(color: Colors.white, fontSize: 15),
-                      ),
-                    ],
-                  ),
-                ],
+          Expanded(
+            child: Text(
+              "Book Recommender",
+              style: TextStyle(
+                color: Colors.white,
+                // fontSize: 12,
+                fontWeight: FontWeight.bold,
               ),
             ),
           ),
-          Text("Top 50 Books", style: TextStyle(color : Colors.black,fontSize: 30, fontWeight: FontWeight.bold),),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(15.0),
-              child: GridView.builder(
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  childAspectRatio: 0.7,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                ),
-                itemCount: 10,
-                itemBuilder: (context, index) {
-                  return Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: Image.network(
-                              books[index].imageUrl,
-                              height: 160,
-                            ),
-                          ),
-                          Text(
-                            books[index].title,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color : Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            textAlign: TextAlign.center
-                            ),
-                          Text('by ${books[index].author}'),
-                          Text(
-                            '⭐ ${(books[index].avgRating).toStringAsFixed(3)}',
-                          ),
-                          Text('(${books[index].numRatings} ratings)'),
-                        ],
-                      ),
-                    ),
+          Row(
+            children: [
+              _navItem("Home"),
+              SizedBox(width: 16),
+              GestureDetector(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => Recommend()),
                   );
                 },
+                child: _navItem("Recommend"),
               ),
-            ),
+            ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildTitle() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          "Top 50 Books",
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContent() {
+    if (isLoading) {
+      return Expanded(
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (errorMessage.isNotEmpty) {
+      return Expanded(
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                errorMessage,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.red, fontSize: 16),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: fetchBooks,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.grey[800],
+                ),
+                child: Text("Retry"),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (books.isEmpty) {
+      return Expanded(
+        child: Center(
+          child: Text(
+            "No books available at the moment.",
+            style: TextStyle(fontSize: 16),
+          ),
+        ),
+      );
+    }
+
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: GridView.builder(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            childAspectRatio: 0.8,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+          ),
+          itemCount: books.length,
+          itemBuilder: (context, index) {
+            final book = books[index];
+            return _buildBookCard(book);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBookCard(Book book) {
+    return Card(
+      elevation: 3,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: CustomImageWithHeaders(imageUrl: book.imageUrl,)
+            ),
+            const SizedBox(height: 8),
+            Text(
+              book.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+            ),
+            Text(
+              'by ${book.author}',
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey[700],
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '⭐ ${book.avgRating.toStringAsFixed(2)}',
+              style: TextStyle(
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            Text(
+              '(${book.numRatings} ratings)',
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.grey[600],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _navItem(String title) {
+    return Text(
+      title,
+      style: TextStyle(
+        color: Colors.white,
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
       ),
     );
   }
